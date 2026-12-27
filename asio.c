@@ -30,6 +30,7 @@
 #include <limits.h>
 #include <unistd.h>
 #include <sys/mman.h>
+#include <sys/resource.h>
 #include <pthread.h>
 
 #ifdef DEBUG
@@ -53,7 +54,7 @@
 WINE_DEFAULT_DEBUG_CHANNEL(asio);
 #endif
 
-#define MAX_ENVIRONMENT_SIZE            6
+#define MAX_ENVIRONMENT_SIZE            64
 #define WINEASIO_MAX_NAME_LENGTH        32
 #define WINEASIO_MINIMUM_BUFFERSIZE     16
 #define WINEASIO_MAXIMUM_BUFFERSIZE     8192
@@ -454,7 +455,13 @@ HIDDEN LONG STDMETHODCALLTYPE Init(LPWINEASIO iface, void *sysRef)
     int             i;
 
     This->sys_ref = sysRef;
-    mlockall(MCL_FUTURE);
+    {
+        struct rlimit rl;
+
+        /* With a finite limit, MCL_FUTURE makes later mmap() calls fail once it is reached. */
+        if (!getrlimit(RLIMIT_MEMLOCK, &rl) && rl.rlim_cur == RLIM_INFINITY)
+            mlockall(MCL_FUTURE);
+    }
     configure_driver(This);
 
     if (!(This->jack_client = jackbridge_client_open(This->jack_client_name, jack_options, &jack_status)))
